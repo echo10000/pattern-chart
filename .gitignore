@@ -1,0 +1,10 @@
+node_modules
+dist
+.next
+out
+coverage
+.DS_Store
+*.pem
+npm-debug.log*
+.env*
+*.tsbuildinfo
