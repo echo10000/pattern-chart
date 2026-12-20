@@ -23,7 +23,7 @@ npm run build
 
 The site is written to `dist/`. Asset URLs are relative (`base: './'`), so the same build works at a GitHub Pages project path such as `https://echo10000.github.io/pattern-chart/`.
 
-Pushes to `main` deploy `dist/` with `.github/workflows/deploy.yml`. In the repository settings, set Pages source to GitHub Actions.
+Pushes to `main` deploy `dist/` with `.github/workflows/deploy.yml`. GitHub Pages is published from that workflow at `https://echo10000.github.io/pattern-chart/`.
 
 ## Market data
 
