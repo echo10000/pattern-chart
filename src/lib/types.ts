@@ -51,6 +51,9 @@ export type DetectedItem = {
   priceLow?: number;
   what: string;
   why: string;
+  reasons?: string[];
+  invalidation?: string;
+  strength?: number;
   entry?: number;
   stopLoss?: number;
   takeProfit?: number;
@@ -62,6 +65,7 @@ export type AnalysisResult = {
   items: DetectedItem[];
   swings: SwingPoint[];
   latestEntry: DetectedItem | null;
+  activeEntries: DetectedItem[];
 };
 
 export type OverlayBox = {
@@ -97,10 +101,26 @@ export type OverlayMark = {
   selected?: boolean;
 };
 
+export type OverlayPosition = {
+  id: string;
+  t1: number;
+  entry: number;
+  stop: number;
+  target: number;
+  bias: "bullish" | "bearish";
+  title: string;
+  entryLabel: string;
+  stopLabel: string;
+  targetLabel: string;
+  rrLabel: string;
+  selected?: boolean;
+};
+
 export type OverlayModel = {
   boxes: OverlayBox[];
   lines: OverlayLine[];
   marks: OverlayMark[];
+  positions: OverlayPosition[];
 };
 
 export type ConnectionState = {

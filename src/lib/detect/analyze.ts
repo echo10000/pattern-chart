@@ -447,6 +447,17 @@ function zoneTouched(candle: Candle, low: number, high: number): boolean {
   return candle.low <= high && candle.high >= low;
 }
 
+function entryStrength(reasons: string[], side: Bias, bias: Bias | "neutral"): number {
+  let score = reasons.length;
+  if (side === bias) score += 3;
+  if (reasons.some((reason) => reason.includes("trend") || reason.includes("broke"))) score += 2;
+  if (reasons.some((reason) => reason.includes("sweep") || reason.includes("dipped") || reason.includes("poked"))) {
+    score += 2;
+  }
+  if (reasons.some((reason) => reason.includes("confirmed") || reason.includes("candle"))) score += 1;
+  return score;
+}
+
 function buildEntry(
   side: Bias,
   trigger: Candle,
@@ -454,6 +465,7 @@ function buildEntry(
   stopLoss: number,
   reasons: string[],
   what: string,
+  bias: Bias | "neutral",
 ): DetectedItem | null {
   if (side === "bullish" && !(stopLoss < entry)) return null;
   if (side === "bearish" && !(stopLoss > entry)) return null;
@@ -464,18 +476,29 @@ function buildEntry(
     id: `entry-${side}-${trigger.time}`,
     kind: "entry",
     layer: "entries",
-    title: side === "bullish" ? "Possible Long" : "Possible Short",
+    title: side === "bullish" ? "Possible buy" : "Possible sell",
     bias: side,
     time: trigger.time,
     price: entry,
     what,
     why: reasons.join(" "),
+    reasons,
+    invalidation:
+      side === "bullish"
+        ? `This idea is wrong if price closes below the stop loss at ${stopLoss.toFixed(4)}.`
+        : `This idea is wrong if price closes above the stop loss at ${stopLoss.toFixed(4)}.`,
+    strength: entryStrength(reasons, side, bias),
     entry,
     stopLoss,
     takeProfit,
     riskReward: 2,
     active: true,
   };
+}
+
+function pickStrongestEntry(entries: DetectedItem[]): DetectedItem | null {
+  if (entries.length === 0) return null;
+  return [...entries].sort((a, b) => (b.strength ?? 0) - (a.strength ?? 0) || b.time - a.time)[0];
 }
 
 function detectEntries(
@@ -521,19 +544,22 @@ function detectEntries(
     const stop = Math.min(low, ...recent.map((c) => c.low)) * 0.999;
     const reasons = [
       recentBullStruct
-        ? `${recentBullStruct.title} aligned the structure bullish.`
-        : "Structure bias is already bullish.",
-      `Price tapped ${zone.title} around ${zone.price.toFixed(4)}.`,
+        ? recentBullStruct.kind === "choch"
+          ? "Price broke above the last swing high, so the recent downtrend may be turning up."
+          : "Price broke above the last swing high, so the uptrend is still in place."
+        : "The recent swing structure is already pointing up.",
+      `Price came back to ${plainZoneName(zone.title)} near ${zone.price.toFixed(4)}.`,
     ];
-    if (sweep) reasons.push("A sell-side liquidity sweep printed first.");
-    if (confirming) reasons.push(`${confirming.title} confirmed the reaction.`);
+    if (sweep) reasons.push("Price first dipped below a recent low and then closed back above it.");
+    if (confirming) reasons.push(`${confirming.title} confirmed the bounce.`);
     const entry = buildEntry(
       "bullish",
       last,
       last.close,
       stop,
       reasons,
-      "A possible long is a rule-based confluence: bullish structure plus price reacting from an unmitigated demand zone, sweep, or confirming candle.",
+      "A possible buy is a practice setup: the chart is leaning up, and price is reacting from a demand area, a sweep, or a confirming candle.",
+      bias,
     );
     if (entry) entries.push(entry);
     break;
@@ -553,19 +579,22 @@ function detectEntries(
     const stop = Math.max(high, ...recent.map((c) => c.high)) * 1.001;
     const reasons = [
       recentBearStruct
-        ? `${recentBearStruct.title} aligned the structure bearish.`
-        : "Structure bias is already bearish.",
-      `Price tapped ${zone.title} around ${zone.price.toFixed(4)}.`,
+        ? recentBearStruct.kind === "choch"
+          ? "Price broke below the last swing low, so the recent uptrend may be turning down."
+          : "Price broke below the last swing low, so the downtrend is still in place."
+        : "The recent swing structure is already pointing down.",
+      `Price came back to ${plainZoneName(zone.title)} near ${zone.price.toFixed(4)}.`,
     ];
-    if (sweep) reasons.push("A buy-side liquidity sweep printed first.");
-    if (confirming) reasons.push(`${confirming.title} confirmed the reaction.`);
+    if (sweep) reasons.push("Price first poked above a recent high and then closed back below it.");
+    if (confirming) reasons.push(`${confirming.title} confirmed the drop.`);
     const entry = buildEntry(
       "bearish",
       last,
       last.close,
       stop,
       reasons,
-      "A possible short is a rule-based confluence: bearish structure plus price reacting from an unmitigated supply zone, sweep, or confirming candle.",
+      "A possible sell is a practice setup: the chart is leaning down, and price is reacting from a supply area, a sweep, or a confirming candle.",
+      bias,
     );
     if (entry) entries.push(entry);
     break;
@@ -584,10 +613,11 @@ function detectEntries(
       last.close,
       stop,
       [
-        `Sell-side liquidity was swept at ${sellSweep.price.toFixed(4)}.`,
-        `${bullConfirm.title} then confirmed a bullish reaction.`,
+        `Price dipped below a recent low near ${sellSweep.price.toFixed(4)} and then closed back above it.`,
+        `${bullConfirm.title} then confirmed the bounce.`,
       ],
-      "A possible long can also form when price sweeps sell-side liquidity and a confirming bullish candle closes back inside the range.",
+      "A possible buy can also appear after price sweeps lows and a bullish candle closes back inside the range.",
+      bias,
     );
     if (entry) entries.push(entry);
   }
@@ -600,10 +630,11 @@ function detectEntries(
       last.close,
       stop,
       [
-        `Buy-side liquidity was swept at ${buySweep.price.toFixed(4)}.`,
-        `${bearConfirm.title} then confirmed a bearish reaction.`,
+        `Price poked above a recent high near ${buySweep.price.toFixed(4)} and then closed back below it.`,
+        `${bearConfirm.title} then confirmed the drop.`,
       ],
-      "A possible short can also form when price sweeps buy-side liquidity and a confirming bearish candle closes back inside the range.",
+      "A possible sell can also appear after price sweeps highs and a bearish candle closes back inside the range.",
+      bias,
     );
     if (entry) entries.push(entry);
   }
@@ -611,9 +642,20 @@ function detectEntries(
   return entries.slice(-3);
 }
 
+function plainZoneName(title: string): string {
+  if (title === "Bullish FVG") return "a bullish price gap";
+  if (title === "Bearish FVG") return "a bearish price gap";
+  if (title === "Bullish OB") return "a bullish order block";
+  if (title === "Bearish OB") return "a bearish order block";
+  if (title === "Support") return "support";
+  if (title === "Resistance") return "resistance";
+  if (title === "Support / Resistance") return "a support and resistance level";
+  return title;
+}
+
 export function analyzeMarket(candles: Candle[]): AnalysisResult {
   if (candles.length < 20) {
-    return { items: [], swings: [], latestEntry: null };
+    return { items: [], swings: [], latestEntry: null, activeEntries: [] };
   }
   const swings = findSwings(candles);
   const fvgs = detectFvgs(candles);
@@ -646,7 +688,8 @@ export function analyzeMarket(candles: Candle[]): AnalysisResult {
   return {
     items,
     swings,
-    latestEntry: entries[0] ?? null,
+    latestEntry: pickStrongestEntry(entries),
+    activeEntries: entries,
   };
 }
 

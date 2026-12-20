@@ -1,4 +1,6 @@
+import { formatPrice } from "../market/constants";
 import type { DetectedItem, LayerId, OverlayModel } from "../types";
+import { chartLabel } from "./labels";
 
 const COLORS = {
   bull: "#3dd68c",
@@ -14,9 +16,10 @@ export function buildOverlayModel(
   layers: Record<LayerId, boolean>,
   selectedId: string | null,
   lastTime: number,
-  latestEntryId: string | null = null,
+  shownEntry: DetectedItem | null = null,
+  symbol = "BTCUSDT",
 ): OverlayModel {
-  const model: OverlayModel = { boxes: [], lines: [], marks: [] };
+  const model: OverlayModel = { boxes: [], lines: [], marks: [], positions: [] };
 
   for (const item of items) {
     if (!layers[item.layer] && item.id !== selectedId) continue;
@@ -31,7 +34,7 @@ export function buildOverlayModel(
         p2: item.priceLow ?? item.price,
         fill: bull ? "rgba(61, 214, 140, 0.14)" : "rgba(240, 113, 120, 0.14)",
         stroke: selected ? "#f4f7fb" : bull ? COLORS.bull : COLORS.bear,
-        label: item.title,
+        label: chartLabel(item),
         selected,
       });
     } else if (item.kind === "bos" || item.kind === "choch" || item.kind === "sr") {
@@ -41,7 +44,7 @@ export function buildOverlayModel(
         t2: item.endTime ?? lastTime,
         price: item.price,
         color: item.kind === "choch" ? COLORS.gold : item.kind === "sr" ? COLORS.blue : item.bias === "bullish" ? COLORS.bull : COLORS.bear,
-        label: item.title,
+        label: chartLabel(item),
         dashed: item.kind === "sr" || item.kind === "choch",
         selected,
       });
@@ -50,7 +53,7 @@ export function buildOverlayModel(
         id: item.id,
         time: item.time,
         price: item.price,
-        text: item.title === "Swing High" ? "SH" : "SL",
+        text: chartLabel(item),
         color: COLORS.mute,
         side: item.title === "Swing High" ? "above" : "below",
         selected,
@@ -60,7 +63,7 @@ export function buildOverlayModel(
         id: item.id,
         time: item.time,
         price: item.price,
-        text: item.title,
+        text: chartLabel(item),
         color: item.bias === "bullish" ? COLORS.bull : COLORS.bear,
         side: item.bias === "bullish" ? "below" : "above",
         selected,
@@ -75,18 +78,32 @@ export function buildOverlayModel(
         side: item.bias === "bearish" ? "above" : "below",
         selected,
       });
-    } else if (item.kind === "entry") {
-      if (item.id !== selectedId && item.id !== latestEntryId) continue;
-      model.marks.push({
-        id: item.id,
-        time: item.time,
-        price: item.price,
-        text: item.title,
-        color: item.bias === "bullish" ? COLORS.bull : COLORS.bear,
-        side: item.bias === "bullish" ? "below" : "above",
-        selected,
-      });
     }
+  }
+
+  if (
+    shownEntry &&
+    shownEntry.kind === "entry" &&
+    shownEntry.entry !== undefined &&
+    shownEntry.stopLoss !== undefined &&
+    shownEntry.takeProfit !== undefined &&
+    (layers.entries || shownEntry.id === selectedId)
+  ) {
+    const buy = shownEntry.bias === "bullish";
+    model.positions.push({
+      id: shownEntry.id,
+      t1: lastTime || shownEntry.time,
+      entry: shownEntry.entry,
+      stop: shownEntry.stopLoss,
+      target: shownEntry.takeProfit,
+      bias: buy ? "bullish" : "bearish",
+      title: buy ? "Possible buy" : "Possible sell",
+      entryLabel: `Entry ${formatPrice(shownEntry.entry, symbol)}`,
+      stopLabel: `Stop loss (get out if wrong) ${formatPrice(shownEntry.stopLoss, symbol)}`,
+      targetLabel: `Take profit (target) ${formatPrice(shownEntry.takeProfit, symbol)}`,
+      rrLabel: `Risk/reward 1:${shownEntry.riskReward ?? 2}`,
+      selected: shownEntry.id === selectedId,
+    });
   }
 
   return model;

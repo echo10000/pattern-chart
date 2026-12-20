@@ -59,6 +59,7 @@ export function PriceChart({
         borderColor: "rgba(255,255,255,0.08)",
         timeVisible: true,
         secondsVisible: false,
+        rightOffset: 24,
       },
       autoSize: true,
     });
@@ -105,7 +106,7 @@ export function PriceChart({
       })),
     );
     if (!fittedRef.current) {
-      chart.timeScale().fitContent();
+      showLatestBars(chart, candles.length);
       series.priceScale().applyOptions({ autoScale: true });
       fittedRef.current = true;
     }
@@ -116,7 +117,7 @@ export function PriceChart({
     const chart = chartRef.current;
     const series = seriesRef.current;
     if (!chart || !series || candles.length === 0) return;
-    chart.timeScale().fitContent();
+    showLatestBars(chart, candles.length);
     series.priceScale().applyOptions({ autoScale: true });
     fittedRef.current = true;
   }, [fitKey, candles.length]);
@@ -132,35 +133,51 @@ export function PriceChart({
     linesRef.current = [];
     const setup = selected?.kind === "entry" ? selected : showEntries ? latestEntry : null;
     if (!setup || setup.entry === undefined || setup.stopLoss === undefined || setup.takeProfit === undefined) {
+      series.applyOptions({ lastValueVisible: true });
       return;
     }
+    series.applyOptions({ lastValueVisible: false });
     linesRef.current = [
       series.createPriceLine({
         price: setup.entry,
-        color: "#6cb6ff",
+        color: "#d7ecff",
         lineWidth: 1,
-        lineStyle: LineStyle.Dashed,
+        lineStyle: LineStyle.Solid,
         axisLabelVisible: true,
-        title: "Entry",
+        title: "",
       }),
       series.createPriceLine({
         price: setup.stopLoss,
         color: "#f07178",
         lineWidth: 1,
-        lineStyle: LineStyle.Dashed,
+        lineStyle: LineStyle.Solid,
         axisLabelVisible: true,
-        title: "SL",
+        title: "",
       }),
       series.createPriceLine({
         price: setup.takeProfit,
         color: "#3dd68c",
         lineWidth: 1,
-        lineStyle: LineStyle.Dashed,
+        lineStyle: LineStyle.Solid,
         axisLabelVisible: true,
-        title: "TP 1:2",
+        title: "",
       }),
     ];
+    return () => {
+      if (seriesRef.current === series) {
+        series.applyOptions({ lastValueVisible: true });
+      }
+    };
   }, [selected, latestEntry, showEntries]);
 
   return <div ref={hostRef} className="chart-host" />;
+}
+
+function showLatestBars(chart: IChartApi, count: number): void {
+  const visible = Math.min(count, 160);
+  chart.timeScale().applyOptions({ rightOffset: 28 });
+  chart.timeScale().setVisibleLogicalRange({
+    from: Math.max(0, count - visible),
+    to: count + 28,
+  });
 }

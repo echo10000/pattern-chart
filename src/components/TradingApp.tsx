@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PriceChart } from "@/components/PriceChart";
+import { displayTitle } from "@/lib/chart/labels";
 import { buildOverlayModel } from "@/lib/chart/overlays";
 import { analyzeMarket } from "@/lib/detect/analyze";
 import { DEFAULT_SYMBOLS, TIMEFRAMES, formatPrice, normalizeSymbol } from "@/lib/market/constants";
@@ -104,16 +105,10 @@ export default function TradingApp() {
   const analysis = useMemo(() => analyzeMarket(candles), [candles]);
   const last = candles[candles.length - 1];
   const selected = analysis.items.find((item) => item.id === selectedId) ?? null;
+  const shownEntry = selected?.kind === "entry" ? selected : layers.entries ? analysis.latestEntry : null;
   const overlay = useMemo(
-    () =>
-      buildOverlayModel(
-        analysis.items,
-        layers,
-        selectedId,
-        last?.time ?? 0,
-        analysis.latestEntry?.id ?? null,
-      ),
-    [analysis.items, layers, selectedId, last?.time, analysis.latestEntry?.id],
+    () => buildOverlayModel(analysis.items, layers, selectedId, last?.time ?? 0, shownEntry, symbol),
+    [analysis.items, layers, selectedId, last?.time, shownEntry, symbol],
   );
 
   const feedItems = useMemo(() => {
@@ -226,6 +221,10 @@ export default function TradingApp() {
             fitKey={`${symbol}-${timeframe}`}
             onSelect={onSelect}
           />
+          <div className="chart-legend">
+            Price gap = unfilled jump between candles · Order block = last opposite candle before a strong move ·
+            Break of structure = trend continuation · Trend change = first break against the old trend
+          </div>
         </section>
 
         <aside className="feed-pane">
@@ -233,20 +232,42 @@ export default function TradingApp() {
             <h2>Live Setups & Pattern Feed</h2>
             <p>Click a row to highlight it on the chart.</p>
           </div>
-          {selected && <ExplanationCard item={selected} symbol={symbol} />}
+          {analysis.activeEntries.length > 0 && (
+            <div className="setup-stack">
+              {analysis.activeEntries.length > 1 && analysis.latestEntry && (
+                <p className="setup-note">
+                  Two ideas are active. They are separate. The chart is showing the stronger one:{" "}
+                  {displayTitle(analysis.latestEntry)}.
+                </p>
+              )}
+              {analysis.activeEntries.map((item) => (
+                <SetupCard
+                  key={item.id}
+                  item={item}
+                  symbol={symbol}
+                  shown={shownEntry?.id === item.id}
+                  selected={item.id === selectedId}
+                  onSelect={onSelect}
+                />
+              ))}
+            </div>
+          )}
+          {selected && selected.kind !== "entry" && <ExplanationCard item={selected} symbol={symbol} />}
           <div className="feed-list">
             {feedItems.length === 0 && <p className="empty">Waiting for enough candles to label patterns.</p>}
-            {feedItems.map((item) => (
-              <button
-                key={item.id}
-                className={item.id === selectedId ? "feed-item active" : "feed-item"}
-                onClick={() => onSelect(item.id)}
-              >
-                <span className={`tag ${item.bias}`}>{item.title}</span>
-                <span className="feed-price">{formatPrice(item.price, symbol)}</span>
-                <span className="feed-time">{new Date(item.time * 1000).toLocaleTimeString()}</span>
-              </button>
-            ))}
+            {feedItems
+              .filter((item) => item.kind !== "entry")
+              .map((item) => (
+                <button
+                  key={item.id}
+                  className={item.id === selectedId ? "feed-item active" : "feed-item"}
+                  onClick={() => onSelect(item.id)}
+                >
+                  <span className={`tag ${item.bias}`}>{displayTitle(item)}</span>
+                  <span className="feed-price">{formatPrice(item.price, symbol)}</span>
+                  <span className="feed-time">{new Date(item.time * 1000).toLocaleTimeString()}</span>
+                </button>
+              ))}
           </div>
         </aside>
       </main>
@@ -259,10 +280,70 @@ export default function TradingApp() {
   );
 }
 
+function SetupCard({
+  item,
+  symbol,
+  shown,
+  selected,
+  onSelect,
+}: {
+  item: DetectedItem;
+  symbol: string;
+  shown: boolean;
+  selected: boolean;
+  onSelect: (id: string | null) => void;
+}) {
+  const buy = item.bias === "bullish";
+  return (
+    <button
+      type="button"
+      className={selected || shown ? "setup-card active" : "setup-card"}
+      onClick={() => onSelect(item.id)}
+    >
+      <div className="setup-card-head">
+        <strong className={buy ? "tag bullish" : "tag bearish"}>{displayTitle(item)}</strong>
+        <span>{shown ? "Shown on chart" : "Also active"}</span>
+      </div>
+      <p>
+        <strong>Direction. </strong>
+        {buy ? "This idea looks for price to rise from the entry." : "This idea looks for price to fall from the entry."}
+      </p>
+      <p>
+        <strong>Why it appeared. </strong>
+        {(item.reasons ?? [item.why]).join(" ")}
+      </p>
+      <p>
+        <strong>What would cancel it. </strong>
+        {item.invalidation ?? item.why}
+      </p>
+      {item.entry !== undefined && item.stopLoss !== undefined && item.takeProfit !== undefined && (
+        <dl>
+          <div>
+            <dt>Entry</dt>
+            <dd>{formatPrice(item.entry, symbol)}</dd>
+          </div>
+          <div>
+            <dt>Stop loss (get out if wrong)</dt>
+            <dd>{formatPrice(item.stopLoss, symbol)}</dd>
+          </div>
+          <div>
+            <dt>Take profit (target)</dt>
+            <dd>{formatPrice(item.takeProfit, symbol)}</dd>
+          </div>
+          <div>
+            <dt>Risk / reward</dt>
+            <dd>1:{item.riskReward ?? 2}</dd>
+          </div>
+        </dl>
+      )}
+    </button>
+  );
+}
+
 function ExplanationCard({ item, symbol }: { item: DetectedItem; symbol: string }) {
   return (
     <article className="explain">
-      <h3>{item.title}</h3>
+      <h3>{displayTitle(item)}</h3>
       <p>
         <strong>What this is. </strong>
         {item.what}
@@ -278,15 +359,15 @@ function ExplanationCard({ item, symbol }: { item: DetectedItem; symbol: string 
             <dd>{formatPrice(item.entry, symbol)}</dd>
           </div>
           <div>
-            <dt>Stop-loss</dt>
+            <dt>Stop loss (get out if wrong)</dt>
             <dd>{formatPrice(item.stopLoss, symbol)}</dd>
           </div>
           <div>
-            <dt>Take-profit</dt>
+            <dt>Take profit (target)</dt>
             <dd>{formatPrice(item.takeProfit, symbol)}</dd>
           </div>
           <div>
-            <dt>R:R</dt>
+            <dt>Risk / reward</dt>
             <dd>1:{item.riskReward ?? 2}</dd>
           </div>
         </dl>

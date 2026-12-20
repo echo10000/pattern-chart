@@ -106,4 +106,36 @@ describe("pattern detectors", () => {
     const result = analyzeMarket(candles);
     assert.ok(result.items.some((item) => item.title === "Sell-side Sweep"));
   });
+
+  it("returns active entry collections from market analysis", () => {
+    const candles = series([
+      [10, 10.3, 9.8, 10.1],
+      [10.1, 10.4, 9.9, 10.2],
+      [10.2, 10.3, 9.7, 9.9],
+      [9.9, 10.0, 9.2, 9.4],
+      [9.4, 9.6, 9.3, 9.5],
+      [9.5, 9.7, 9.35, 9.55],
+      [9.55, 9.8, 9.4, 9.7],
+      [9.7, 9.9, 9.5, 9.6],
+      [9.6, 9.7, 9.0, 9.45],
+      [9.45, 9.6, 9.3, 9.5],
+      [9.5, 9.7, 9.4, 9.55],
+      [9.55, 9.65, 9.35, 9.5],
+      [9.5, 9.6, 9.3, 9.4],
+      [9.4, 9.5, 9.2, 9.35],
+      [9.35, 9.45, 9.15, 9.3],
+      [9.3, 9.4, 9.1, 9.25],
+      [9.25, 9.35, 9.05, 9.2],
+      [9.2, 9.3, 9.0, 9.15],
+      [9.15, 9.25, 8.95, 9.1],
+      [9.1, 9.2, 8.9, 9.05],
+      [9.05, 9.15, 8.95, 9.1],
+    ]);
+    const result = analyzeMarket(candles);
+    assert.ok(Array.isArray(result.activeEntries));
+    if (result.latestEntry) {
+      assert.ok(result.latestEntry.title === "Possible buy" || result.latestEntry.title === "Possible sell");
+      assert.ok(result.latestEntry.invalidation);
+    }
+  });
 });
