@@ -25,6 +25,20 @@ The site is written to `dist/`. Asset URLs are relative (`base: './'`), so the s
 
 Pushes to `main` deploy `dist/` with `.github/workflows/deploy.yml`. GitHub Pages is published from that workflow at `https://echo10000.github.io/pattern-chart/`.
 
+## Android app
+
+The Android app bundles the same web build inside the APK. It does not load the GitHub Pages site. Market data still comes from the network.
+
+```bash
+npm install
+npm run build
+npx cap sync android
+cd android
+./gradlew assembleDebug
+```
+
+The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. The app name is Pattern Chart. It needs the Internet permission, which the project already declares. Live requests use HTTPS, and the WebView origin is `https://localhost`.
+
 ## Install on Android
 
 1. Open `https://echo10000.github.io/pattern-chart/` in Chrome.

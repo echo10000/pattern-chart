@@ -11,6 +11,9 @@
     "test": "tsx --test src/lib/detect/analyze.test.ts src/lib/detect/grade.test.ts src/lib/market/format.test.ts"
   },
   "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/cli": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
     "lightweight-charts": "5.4.0",
     "react": "19.1.0",
     "react-dom": "19.1.0"

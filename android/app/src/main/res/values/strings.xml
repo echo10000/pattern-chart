@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Pattern Chart</string>
+    <string name="title_activity_main">Pattern Chart</string>
+    <string name="package_name">com.echo10000.patternchart</string>
+    <string name="custom_url_scheme">com.echo10000.patternchart</string>
+</resources>
