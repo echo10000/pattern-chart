@@ -90,6 +90,7 @@ export function buildOverlayModel(
     (layers.entries || shownEntry.id === selectedId)
   ) {
     const buy = shownEntry.bias === "bullish";
+    const grade = shownEntry.grade;
     model.positions.push({
       id: shownEntry.id,
       t1: lastTime || shownEntry.time,
@@ -98,10 +99,12 @@ export function buildOverlayModel(
       target: shownEntry.takeProfit,
       bias: buy ? "bullish" : "bearish",
       title: buy ? "Possible buy" : "Possible sell",
+      gradeLabel: grade ? `${buy ? "Buy" : "Sell"} · ${grade}/10` : buy ? "Buy" : "Sell",
+      whyLabel: shownEntry.gradeWhy ?? "",
       entryLabel: `Entry ${formatPrice(shownEntry.entry, symbol)}`,
-      stopLabel: `Stop loss (get out if wrong) ${formatPrice(shownEntry.stopLoss, symbol)}`,
-      targetLabel: `Take profit (target) ${formatPrice(shownEntry.takeProfit, symbol)}`,
-      rrLabel: `Risk/reward 1:${shownEntry.riskReward ?? 2}`,
+      stopLabel: `Stop ${formatPrice(shownEntry.stopLoss, symbol)}`,
+      targetLabel: `Target ${formatPrice(shownEntry.takeProfit, symbol)}`,
+      rrLabel: `1:${shownEntry.riskReward ?? 2}`,
       selected: shownEntry.id === selectedId,
     });
   }

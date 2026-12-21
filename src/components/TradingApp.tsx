@@ -3,8 +3,10 @@ import { PriceChart } from "@/components/PriceChart";
 import { displayTitle } from "@/lib/chart/labels";
 import { buildOverlayModel } from "@/lib/chart/overlays";
 import { analyzeMarket } from "@/lib/detect/analyze";
-import { DEFAULT_SYMBOLS, TIMEFRAMES, formatPrice, normalizeSymbol } from "@/lib/market/constants";
+import { entryGradeLabel, gradeFromStrength, gradeWhy } from "@/lib/detect/grade";
+import { TIMEFRAMES, formatPrice, normalizeSymbol } from "@/lib/market/constants";
 import { loadHistory, startLiveFeed } from "@/lib/market/live";
+import { MARKET_GROUPS, MARKETS, marketById, priceDigits } from "@/lib/market/markets";
 import type { Candle, ConnectionState, DetectedItem, LayerId, Timeframe } from "@/lib/types";
 
 const LAYER_LABELS: Array<{ id: LayerId; label: string }> = [
@@ -27,11 +29,24 @@ const DEFAULT_LAYERS: Record<LayerId, boolean> = {
   entries: true,
 };
 
+type InstallPromptEvent = Event & {
+  prompt: () => Promise<void>;
+};
+
 function statusColor(status: ConnectionState["status"]): string {
   if (status === "live") return "#3dd68c";
   if (status === "polling") return "#e6c07b";
   if (status === "error") return "#f07178";
   return "#6cb6ff";
+}
+
+function withGrade(item: DetectedItem): DetectedItem {
+  if (item.kind !== "entry") return item;
+  return {
+    ...item,
+    grade: gradeFromStrength(item.strength ?? 4),
+    gradeWhy: gradeWhy(item),
+  };
 }
 
 export default function TradingApp() {
@@ -47,13 +62,23 @@ export default function TradingApp() {
     detail: "Loading market data",
   });
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [feedOpen, setFeedOpen] = useState(true);
+  const [feedOpen, setFeedOpen] = useState(() => window.innerWidth > 900);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [installEvent, setInstallEvent] = useState<InstallPromptEvent | null>(null);
 
   const onSelect = useCallback((id: string | null) => {
     setSelectedId(id);
     if (id) setFeedOpen(true);
+  }, []);
+
+  useEffect(() => {
+    const onPrompt = (event: Event) => {
+      event.preventDefault();
+      setInstallEvent(event as InstallPromptEvent);
+    };
+    window.addEventListener("beforeinstallprompt", onPrompt);
+    return () => window.removeEventListener("beforeinstallprompt", onPrompt);
   }, []);
 
   useEffect(() => {
@@ -103,9 +128,12 @@ export default function TradingApp() {
   }, [symbol, timeframe]);
 
   const analysis = useMemo(() => analyzeMarket(candles), [candles]);
+  const gradedEntries = useMemo(() => analysis.activeEntries.map(withGrade), [analysis.activeEntries]);
+  const latestEntry = analysis.latestEntry ? withGrade(analysis.latestEntry) : null;
   const last = candles[candles.length - 1];
-  const selected = analysis.items.find((item) => item.id === selectedId) ?? null;
-  const shownEntry = selected?.kind === "entry" ? selected : layers.entries ? analysis.latestEntry : null;
+  const selectedRaw = analysis.items.find((item) => item.id === selectedId) ?? null;
+  const selected = selectedRaw ? withGrade(selectedRaw) : null;
+  const shownEntry = selected?.kind === "entry" ? selected : layers.entries ? latestEntry : null;
   const overlay = useMemo(
     () => buildOverlayModel(analysis.items, layers, selectedId, last?.time ?? 0, shownEntry, symbol),
     [analysis.items, layers, selectedId, last?.time, shownEntry, symbol],
@@ -113,10 +141,13 @@ export default function TradingApp() {
 
   const feedItems = useMemo(() => {
     const visible = analysis.items.filter((item) => layers[item.layer] || item.id === selectedId);
-    const entries = visible.filter((item) => item.kind === "entry");
+    const entries = visible.filter((item) => item.kind === "entry").map(withGrade);
     const rest = visible.filter((item) => item.kind !== "entry" && item.kind !== "swing");
     return [...entries, ...rest.slice().reverse()].slice(0, 40);
   }, [analysis.items, layers, selectedId]);
+
+  const market = marketById(symbol);
+  const digits = priceDigits(last?.close ?? 1, symbol);
 
   const applyCustomSymbol = () => {
     const next = normalizeSymbol(customSymbol);
@@ -134,34 +165,45 @@ export default function TradingApp() {
           </div>
         </div>
 
-        <div className="toolbar-group">
-          {DEFAULT_SYMBOLS.map((item) => (
-            <button
-              key={item}
-              className={item === symbol ? "chip active" : "chip"}
-              onClick={() => setSymbol(item)}
-            >
-              {item.replace("USDT", "")}
-            </button>
-          ))}
-          <form
-            className="symbol-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              applyCustomSymbol();
+        <label className="market-select">
+          <span>Market</span>
+          <select
+            value={MARKETS.some((item) => item.id === symbol) ? symbol : ""}
+            onChange={(event) => {
+              if (event.target.value) setSymbol(event.target.value);
             }}
+            aria-label="Market"
           >
-            <input
-              value={customSymbol}
-              onChange={(event) => setCustomSymbol(event.target.value)}
-              placeholder="Symbol"
-              aria-label="Custom symbol"
-            />
-            <button type="submit" className="chip">
-              Go
-            </button>
-          </form>
-        </div>
+            {!MARKETS.some((item) => item.id === symbol) && <option value="">{symbol}</option>}
+            {MARKET_GROUPS.map((group) => (
+              <optgroup key={group} label={group}>
+                {MARKETS.filter((item) => item.group === group).map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.label} · {item.name}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+
+        <form
+          className="symbol-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            applyCustomSymbol();
+          }}
+        >
+          <input
+            value={customSymbol}
+            onChange={(event) => setCustomSymbol(event.target.value)}
+            placeholder="Symbol"
+            aria-label="Custom symbol"
+          />
+          <button type="submit" className="chip">
+            Go
+          </button>
+        </form>
 
         <div className="toolbar-group">
           {TIMEFRAMES.map((item) => (
@@ -178,16 +220,39 @@ export default function TradingApp() {
         <div className="status-pill" title={connection.detail}>
           <span className="status-dot" style={{ background: statusColor(connection.status) }} />
           <span>
-            {connection.status === "live" ? "Live" : connection.status === "polling" ? "Polling" : connection.status}
+            {connection.status === "live" ? "Live" : connection.status === "polling" ? "Updating" : connection.status}
             {" · "}
             {connection.source}
           </span>
         </div>
 
+        {installEvent && (
+          <button
+            className="chip"
+            onClick={() => {
+              void installEvent.prompt();
+              setInstallEvent(null);
+            }}
+          >
+            Install
+          </button>
+        )}
+
         <button className="chip feed-toggle" onClick={() => setFeedOpen((open) => !open)}>
           {feedOpen ? "Hide feed" : "Live feed"}
         </button>
       </header>
+
+      <div className="quote-bar">
+        <span>
+          {symbol}
+          {market?.id === "XAUUSD" ? " · spot gold" : market ? ` · ${market.name}` : ""}
+        </span>
+        <strong>{last ? formatPrice(last.close, symbol) : "—"}</strong>
+        <em>
+          {historySource} · {candles.length} bars
+        </em>
+      </div>
 
       <div className="layerbar">
         {LAYER_LABELS.map((layer) => (
@@ -199,13 +264,20 @@ export default function TradingApp() {
             {layer.label}
           </button>
         ))}
-        <div className="quote">
-          <span>{symbol}</span>
-          <strong>{last ? formatPrice(last.close, symbol) : "—"}</strong>
-          <em>
-            Hist {historySource} · {candles.length} bars
-          </em>
-        </div>
+      </div>
+
+      <div className="setup-strip">
+        {shownEntry && shownEntry.entry !== undefined ? (
+          <>
+            <strong className={shownEntry.bias === "bullish" ? "tag bullish" : "tag bearish"}>
+              {entryGradeLabel(shownEntry)}
+            </strong>
+            <span>{shownEntry.gradeWhy}</span>
+            <em>Grade = how many signals agree</em>
+          </>
+        ) : (
+          <em>No active Possible buy or Possible sell on this chart.</em>
+        )}
       </div>
 
       <main className={feedOpen ? "workspace feed-open" : "workspace"}>
@@ -216,31 +288,28 @@ export default function TradingApp() {
             candles={candles}
             overlay={overlay}
             selected={selected}
-            latestEntry={analysis.latestEntry}
+            latestEntry={latestEntry}
             showEntries={layers.entries}
             fitKey={`${symbol}-${timeframe}`}
+            priceDigits={digits}
             onSelect={onSelect}
           />
-          <div className="chart-legend">
-            Price gap = unfilled jump between candles · Order block = last opposite candle before a strong move ·
-            Break of structure = trend continuation · Trend change = first break against the old trend
-          </div>
         </section>
 
         <aside className="feed-pane">
           <div className="feed-head">
             <h2>Live Setups & Pattern Feed</h2>
-            <p>Click a row to highlight it on the chart.</p>
+            <p>Grade = how many signals agree. It is not a chance of winning. Tap a row to highlight it.</p>
           </div>
-          {analysis.activeEntries.length > 0 && (
+          {gradedEntries.length > 0 && (
             <div className="setup-stack">
-              {analysis.activeEntries.length > 1 && analysis.latestEntry && (
+              {gradedEntries.length > 1 && latestEntry && (
                 <p className="setup-note">
                   Two ideas are active. They are separate. The chart is showing the stronger one:{" "}
-                  {displayTitle(analysis.latestEntry)}.
+                  {entryGradeLabel(latestEntry)}.
                 </p>
               )}
-              {analysis.activeEntries.map((item) => (
+              {gradedEntries.map((item) => (
                 <SetupCard
                   key={item.id}
                   item={item}
@@ -301,9 +370,10 @@ function SetupCard({
       onClick={() => onSelect(item.id)}
     >
       <div className="setup-card-head">
-        <strong className={buy ? "tag bullish" : "tag bearish"}>{displayTitle(item)}</strong>
+        <strong className={buy ? "tag bullish" : "tag bearish"}>{entryGradeLabel(item)}</strong>
         <span>{shown ? "Shown on chart" : "Also active"}</span>
       </div>
+      <p className="grade-why">{item.gradeWhy}</p>
       <p>
         <strong>Direction. </strong>
         {buy ? "This idea looks for price to rise from the entry." : "This idea looks for price to fall from the entry."}

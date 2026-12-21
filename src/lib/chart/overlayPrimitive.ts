@@ -111,16 +111,21 @@ export class PatternOverlayPrimitive implements ISeriesPrimitive<Time> {
       return coord === null || coord === undefined ? null : coord;
     };
 
+    const compact = width < 720;
+    const fontPx = compact ? 12 : 13;
+    const labelH = compact ? 18 : 20;
     const drawLabel: LabelFn = (id, text, x, y, color, selected) => {
-      ctx.font = selected ? "600 11px ui-sans-serif, system-ui, sans-serif" : "500 10px ui-sans-serif, system-ui, sans-serif";
-      const padX = 5;
+      ctx.font = selected
+        ? `700 ${fontPx}px ui-sans-serif, system-ui, sans-serif`
+        : `650 ${fontPx}px ui-sans-serif, system-ui, sans-serif`;
+      const padX = 6;
       const w = ctx.measureText(text).width + padX * 2;
-      const h = 16;
-      const left = Math.min(Math.max(4, x), Math.max(4, width - w - 8));
+      const h = labelH;
+      const left = Math.min(Math.max(4, x), Math.max(4, width - w - 6));
       let top = y;
       let guard = 0;
-      while (placed.some((box) => overlaps(box, { x: left, y: top, w, h })) && guard < 12) {
-        top += guard % 2 === 0 ? 16 : -16;
+      while (placed.some((box) => overlaps(box, { x: left, y: top, w, h })) && guard < 16) {
+        top += guard % 2 === 0 ? h + 2 : -(h + 2);
         guard += 1;
       }
       if (top < 4) top = 4;
@@ -128,20 +133,21 @@ export class PatternOverlayPrimitive implements ISeriesPrimitive<Time> {
       if (!selected && placed.some((box) => overlaps(box, { x: left, y: top, w, h }))) {
         return;
       }
-      ctx.fillStyle = selected ? "rgba(15, 23, 32, 0.94)" : "rgba(8, 12, 18, 0.82)";
-      ctx.strokeStyle = selected ? color : "rgba(255,255,255,0.08)";
+      ctx.fillStyle = selected ? "rgba(8, 14, 22, 0.96)" : "rgba(6, 10, 16, 0.92)";
+      ctx.strokeStyle = selected ? color : "rgba(255,255,255,0.22)";
       ctx.lineWidth = selected ? 1.5 : 1;
       roundRect(ctx, left, top, w, h, 4);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = color;
-      ctx.fillText(text, left + padX, top + 11.5);
+      ctx.fillText(text, left + padX, top + h - 5);
       placed.push({ x: left, y: top, w, h });
       this.hits.push({ id, x: left, y: top, w, h });
     };
 
     for (const position of this.model.positions) {
-      this.drawPosition(ctx, position, xOf, yOf, drawLabel, width);
+      const stack = this.drawPosition(ctx, position, xOf, yOf, width, height);
+      if (stack) placed.push(stack);
       const x1 = xOf(position.t1);
       const yEntry = yOf(position.entry);
       const yStop = yOf(position.stop);
@@ -198,14 +204,14 @@ export class PatternOverlayPrimitive implements ISeriesPrimitive<Time> {
     position: OverlayPosition,
     xOf: (time: number) => number | null,
     yOf: (price: number) => number | null,
-    _drawLabel: LabelFn,
     width: number,
-  ): void {
+    height: number,
+  ): { x: number; y: number; w: number; h: number } | null {
     const x1 = xOf(position.t1);
     const yEntry = yOf(position.entry);
     const yStop = yOf(position.stop);
     const yTarget = yOf(position.target);
-    if (x1 === null || yEntry === null || yStop === null || yTarget === null) return;
+    if (x1 === null || yEntry === null || yStop === null || yTarget === null) return null;
 
     const left = Math.max(4, x1);
     const right = Math.max(left + 96, width - 6);
@@ -242,33 +248,37 @@ export class PatternOverlayPrimitive implements ISeriesPrimitive<Time> {
       h: profitHeight + riskHeight,
     });
 
+    const compact = width < 720;
+    const fontPx = compact ? 12 : 13;
+    const row = compact ? 18 : 20;
     const labels: Array<{ text: string; color: string }> = [
-      { text: position.title, color: position.bias === "bullish" ? "#3dd68c" : "#f07178" },
-      { text: position.entryLabel, color: "#d7ecff" },
-      { text: position.stopLabel, color: "#f07178" },
-      { text: position.targetLabel, color: "#3dd68c" },
-      { text: position.rrLabel, color: "#9ad9b8" },
+      { text: position.gradeLabel, color: position.bias === "bullish" ? "#7dffb4" : "#ff9aa0" },
+      { text: position.entryLabel, color: "#e7f3ff" },
+      { text: position.stopLabel, color: "#ff9aa0" },
+      { text: position.targetLabel, color: "#7dffb4" },
+      { text: position.rrLabel, color: "#d7ecff" },
     ];
-    ctx.font = "600 11px ui-sans-serif, system-ui, sans-serif";
+    ctx.font = `700 ${fontPx}px ui-sans-serif, system-ui, sans-serif`;
     const stackWidth = Math.max(...labels.map((label) => ctx.measureText(label.text).width)) + 12;
-    const stackLeft = Math.max(left + 6, right - stackWidth - 6);
-    let stackTop = Math.max(4, boxTop - labels.length * 18 - 4);
-    if (stackTop + labels.length * 18 > boxTop && boxTop > labels.length * 18 + 8) {
-      stackTop = boxTop - labels.length * 18 - 4;
-    }
+    // Keep the stack on the left of the position box so it does not run into the price axis.
+    const stackLeft = Math.min(Math.max(4, left + 6), Math.max(4, width - stackWidth - 6));
+    const stackHeight = labels.length * row;
+    let stackTop = boxTop - stackHeight - 4;
+    if (stackTop < 4) stackTop = Math.min(Math.max(4, boxTop + 4), Math.max(4, height - stackHeight - 4));
     labels.forEach((label, index) => {
-      const top = stackTop + index * 18;
-      const w = ctx.measureText(label.text).width + 10;
-      ctx.fillStyle = "rgba(8, 12, 18, 0.9)";
+      const top = stackTop + index * row;
+      const w = ctx.measureText(label.text).width + 12;
+      ctx.fillStyle = "rgba(6, 10, 16, 0.94)";
       ctx.strokeStyle = label.color;
       ctx.lineWidth = 1;
-      roundRect(ctx, stackLeft, top, w, 16, 4);
+      roundRect(ctx, stackLeft, top, w, row - 2, 4);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = label.color;
-      ctx.fillText(label.text, stackLeft + 5, top + 11.5);
-      this.hits.push({ id: position.id, x: stackLeft, y: top, w, h: 16 });
+      ctx.fillText(label.text, stackLeft + 6, top + row - 7);
+      this.hits.push({ id: position.id, x: stackLeft, y: top, w, h: row - 2 });
     });
+    return { x: stackLeft, y: stackTop, w: stackWidth, h: stackHeight };
   }
 
   private drawLine(
@@ -298,8 +308,8 @@ export class PatternOverlayPrimitive implements ISeriesPrimitive<Time> {
       w: Math.max(8, Math.abs(x2 - x1)),
       h: 12,
     });
-    const labelX = line.label.startsWith("Support") || line.label === "Resistance" ? 8 : Math.min(x1, x2) + 6;
-    drawLabel(line.id, line.label, labelX, y - 18, line.color, Boolean(line.selected));
+    const labelX = line.label === "Support" || line.label === "Resistance" || line.label === "S/R" ? 8 : Math.min(x1, x2) + 6;
+    drawLabel(line.id, line.label, labelX, y - 20, line.color, Boolean(line.selected));
   }
 
   private drawMark(
@@ -312,8 +322,9 @@ export class PatternOverlayPrimitive implements ISeriesPrimitive<Time> {
     const x = xOf(mark.time);
     const y = yOf(mark.price);
     if (x === null || y === null) return;
-    const labelY = mark.side === "above" ? y - 22 : y + 8;
-    const labelX = x > width - 140 ? x - 120 : x - 10;
+    if (width < 720 && !mark.selected && (mark.text === "Swing high" || mark.text === "Swing low")) return;
+    const labelY = mark.side === "above" ? y - 24 : y + 8;
+    const labelX = x > width - 120 ? Math.max(4, x - 90) : x - 8;
     drawLabel(mark.id, mark.text, labelX, labelY, mark.color, Boolean(mark.selected));
   }
 }

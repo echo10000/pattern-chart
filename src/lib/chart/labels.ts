@@ -25,7 +25,19 @@ export function displayTitle(item: DetectedItem): string {
 }
 
 export function chartLabel(item: DetectedItem): string {
-  return displayTitle(item);
+  if (item.kind === "fvg") return item.bias === "bullish" ? "Bull gap" : "Bear gap";
+  if (item.kind === "orderBlock") return item.bias === "bullish" ? "Bull OB" : "Bear OB";
+  if (item.kind === "bos") return item.bias === "bullish" ? "BOS up" : "BOS down";
+  if (item.kind === "choch") return item.bias === "bullish" ? "Shift up" : "Shift down";
+  if (item.kind === "swing") return item.title === "Swing High" ? "Swing high" : "Swing low";
+  if (item.title === "Sell-side Sweep") return "Sweep low";
+  if (item.title === "Buy-side Sweep") return "Sweep high";
+  if (item.title === "Bullish Engulfing") return "Engulf up";
+  if (item.title === "Bearish Engulfing") return "Engulf down";
+  if (item.title === "Hammer / Pin Bar") return "Hammer";
+  if (item.title === "Shooting Star") return "Star";
+  if (item.title === "Support / Resistance") return "S/R";
+  return item.title;
 }
 
 export function plainPatternName(title: string): string {

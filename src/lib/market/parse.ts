@@ -101,6 +101,37 @@ export function parseKrakenOhlc(payload: unknown): Candle[] {
   return out;
 }
 
+export function parseOkxIndexCandles(payload: unknown): Candle[] {
+  const data =
+    payload && typeof payload === "object" && "data" in payload
+      ? (payload as { data: unknown }).data
+      : payload;
+  if (!Array.isArray(data)) return [];
+  const out: Candle[] = [];
+  for (const row of data) {
+    if (!Array.isArray(row) || row.length < 5) continue;
+    // Index rows are [time, open, high, low, close, confirm]. Confirm is not volume.
+    const item = candle(num(row[0]), row[1], row[2], row[3], row[4], 0);
+    if (item) out.push(item);
+  }
+  return out.sort((a, b) => a.time - b.time);
+}
+
+export function parseBiquoteOhlc(payload: unknown): Candle[] {
+  if (!payload || typeof payload !== "object" || !("bars" in payload)) return [];
+  const bars = (payload as { bars: unknown }).bars;
+  if (!Array.isArray(bars)) return [];
+  const out: Candle[] = [];
+  for (const bar of bars) {
+    if (!bar || typeof bar !== "object") continue;
+    const row = bar as Record<string, unknown>;
+    const stamp = Date.parse(String(row.openTime ?? ""));
+    const item = candle(stamp, row.open, row.high, row.low, row.close, row.tickVolume ?? row.volume ?? 0);
+    if (item) out.push(item);
+  }
+  return out.sort((a, b) => a.time - b.time);
+}
+
 export function mergeCandles(base: Candle[], incoming: Candle[]): Candle[] {
   const map = new Map<number, Candle>();
   for (const c of base) map.set(c.time, c);

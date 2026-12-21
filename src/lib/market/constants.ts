@@ -1,10 +1,11 @@
 import type { Timeframe } from "../types";
+import { priceDigits } from "./markets";
 
 export const DEFAULT_SYMBOLS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "PAXGUSDT"] as const;
 
 export const TIMEFRAMES: Timeframe[] = ["1m", "5m", "15m", "1h", "4h"];
 
-export const SYMBOL_RE = /^[A-Z0-9]{5,20}$/;
+export const SYMBOL_RE = /^[A-Z0-9]{4,20}$/;
 
 export const INTERVAL_MS: Record<Timeframe, number> = {
   "1m": 60_000,
@@ -100,11 +101,7 @@ export function toKrakenPair(symbol: string): string | null {
 }
 
 export function formatPrice(price: number, symbol: string): string {
-  const abs = Math.abs(price);
-  let digits = 2;
-  if (symbol.startsWith("SOL") || abs < 10) digits = 3;
-  if (abs < 1) digits = 5;
-  if (abs >= 1000) digits = 2;
+  const digits = priceDigits(price, symbol);
   return price.toLocaleString("en-US", {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,

@@ -54,6 +54,9 @@ export type DetectedItem = {
   reasons?: string[];
   invalidation?: string;
   strength?: number;
+  /** 1–10 count of how many entry conditions lined up. Not a win probability. */
+  grade?: number;
+  gradeWhy?: string;
   entry?: number;
   stopLoss?: number;
   takeProfit?: number;
@@ -109,6 +112,8 @@ export type OverlayPosition = {
   target: number;
   bias: "bullish" | "bearish";
   title: string;
+  gradeLabel: string;
+  whyLabel: string;
   entryLabel: string;
   stopLabel: string;
   targetLabel: string;

@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "lint": "eslint .",
-    "test": "tsx --test src/lib/detect/analyze.test.ts"
+    "test": "tsx --test src/lib/detect/analyze.test.ts src/lib/detect/grade.test.ts src/lib/market/format.test.ts"
   },
   "dependencies": {
     "lightweight-charts": "5.4.0",

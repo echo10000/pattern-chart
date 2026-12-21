@@ -8,13 +8,16 @@ import {
   toOkxCandleChannel,
   toOkxInstId,
 } from "./constants";
+import { marketById } from "./markets";
 import {
   mergeCandles,
   parseBinanceKlines,
+  parseBiquoteOhlc,
   parseBybitKlines,
   parseGateCandles,
   parseKrakenOhlc,
   parseOkxCandles,
+  parseOkxIndexCandles,
   upsertCandle,
 } from "./parse";
 
@@ -159,11 +162,52 @@ async function loadProxyHistory(
   return null;
 }
 
+async function loadSpotHistory(
+  symbol: string,
+  interval: Timeframe,
+  limit: number,
+): Promise<{ source: string; candles: Candle[] } | null> {
+  const market = marketById(symbol);
+  if (!market || market.kind !== "spot") return null;
+
+  if (market.biquote) {
+    try {
+      const payload = await fetchJson(
+        `https://biquote.io/api/${encodeURIComponent(market.biquote)}/ohlc?interval=${interval}&limit=${Math.min(limit, 500)}`,
+      );
+      const candles = parseBiquoteOhlc(payload).slice(-limit);
+      if (candles.length > 0) return { source: "Spot feed", candles };
+    } catch {
+      // Fall through to the exchange index when the spot feed is unavailable.
+    }
+  }
+
+  if (market.okxIndex) {
+    try {
+      const payload = await fetchJson(
+        `https://www.okx.com/api/v5/market/index-candles?instId=${encodeURIComponent(market.okxIndex)}&bar=${toOkxBar(interval)}&limit=${Math.min(limit, 300)}`,
+      );
+      const candles = parseOkxIndexCandles(payload).slice(-limit);
+      if (candles.length > 0) return { source: "OKX index", candles };
+    } catch {
+      // No further public fallback for this spot symbol.
+    }
+  }
+
+  return null;
+}
+
 export async function loadHistory(
   symbol: string,
   interval: Timeframe,
   limit = 500,
 ): Promise<{ source: string; candles: Candle[] }> {
+  if (marketById(symbol)?.kind === "spot") {
+    const spot = await loadSpotHistory(symbol, interval, limit);
+    if (spot) return spot;
+    throw new Error(`Unable to load ${symbol} candles from the public spot feeds.`);
+  }
+
   const direct = await loadDirectHistory(symbol, interval, limit);
   if (direct) return direct;
 
@@ -492,6 +536,38 @@ export function startLiveFeed(
     socket = source.open(onFail);
     if (!socket) onFail();
   };
+
+  if (marketById(symbol)?.kind === "spot") {
+    setStatus({
+      status: "polling",
+      source: "Spot feed",
+      detail: "Refreshing spot candles",
+    });
+    const tick = async () => {
+      try {
+        const latest = await loadHistory(symbol, interval, 8);
+        emit(mergeCandles(candles, latest.candles));
+        lastTick = Date.now();
+        setStatus({
+          status: "polling",
+          source: latest.source,
+          detail: "Refreshing live spot candles",
+        });
+      } catch {
+        setStatus({
+          status: "error",
+          source: "Spot feed",
+          detail: "Could not refresh spot candles",
+        });
+      }
+    };
+    void tick();
+    pollTimer = window.setInterval(() => void tick(), 5000);
+    return () => {
+      stopped = true;
+      stopPoll();
+    };
+  }
 
   setStatus({ status: "connecting", source: "Public feeds", detail: "Opening live stream" });
   tryNext();

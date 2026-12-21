@@ -7,6 +7,13 @@ import type {
 } from "../types";
 import { atr, body, isBear, isBull, lowerWick, pct, range, upperWick } from "./math";
 
+/** Enough decimals for forex, yen pairs, gold, and crypto without changing detection. */
+function px(price: number): string {
+  const abs = Math.abs(price);
+  const digits = abs >= 1000 ? 2 : abs >= 100 ? 3 : abs >= 1 ? 5 : abs >= 0.1 ? 5 : 6;
+  return price.toFixed(digits);
+}
+
 const SWING_LOOKBACK = 3;
 
 function closedCount(candles: Candle[]): number {
@@ -66,8 +73,8 @@ function detectFvgs(candles: Candle[]): DetectedItem[] {
         what: "A bullish fair value gap is a three-candle imbalance where the third candle’s low stays above the first candle’s high, leaving an untraded pocket.",
         why:
           filledAt === null
-            ? `Candle ${i - 1} displaced higher so ${left.high.toFixed(4)} to ${top.toFixed(4)} was not traded. The gap is still unfilled, so it remains an active bullish imbalance.`
-            : `The gap formed between ${bottom.toFixed(4)} and ${top.toFixed(4)}, then later price traded back through the gap low and filled it.`,
+            ? `Candle ${i - 1} displaced higher so ${px(left.high)} to ${px(top)} was not traded. The gap is still unfilled, so it remains an active bullish imbalance.`
+            : `The gap formed between ${px(bottom)} and ${px(top)}, then later price traded back through the gap low and filled it.`,
         active: filledAt === null,
       });
     }
@@ -96,8 +103,8 @@ function detectFvgs(candles: Candle[]): DetectedItem[] {
         what: "A bearish fair value gap is a three-candle imbalance where the third candle’s high stays below the first candle’s low.",
         why:
           filledAt === null
-            ? `Candle ${i - 1} displaced lower so ${bottom.toFixed(4)} to ${top.toFixed(4)} was not traded. The gap is still unfilled, so it remains an active bearish imbalance.`
-            : `The gap formed between ${bottom.toFixed(4)} and ${top.toFixed(4)}, then later price traded back through the gap high and filled it.`,
+            ? `Candle ${i - 1} displaced lower so ${px(bottom)} to ${px(top)} was not traded. The gap is still unfilled, so it remains an active bearish imbalance.`
+            : `The gap formed between ${px(bottom)} and ${px(top)}, then later price traded back through the gap high and filled it.`,
         active: filledAt === null,
       });
     }
@@ -147,7 +154,7 @@ function detectStructure(candles: Candle[], swings: SwingPoint[]): {
           kind === "choch"
             ? "Change of Character (CHoCH) is the first close through the last opposing swing, signaling that the prior trend may be ending."
             : "Break of Structure (BOS) is a close through the last swing in the direction of the current trend, confirming continuation.",
-        why: `Close ${close.toFixed(4)} broke the swing high at ${lastHigh.price.toFixed(4)}. Prior bias was ${bias}, so this printed a bullish ${title}.`,
+        why: `Close ${px(close)} broke the swing high at ${px(lastHigh.price)}. Prior bias was ${bias}, so this printed a bullish ${title}.`,
         active: lastClosed - i <= 30,
       };
       events.push(event);
@@ -172,7 +179,7 @@ function detectStructure(candles: Candle[], swings: SwingPoint[]): {
           kind === "choch"
             ? "Change of Character (CHoCH) is the first close through the last opposing swing, signaling that the prior trend may be ending."
             : "Break of Structure (BOS) is a close through the last swing in the direction of the current trend, confirming continuation.",
-        why: `Close ${close.toFixed(4)} broke the swing low at ${lastLow.price.toFixed(4)}. Prior bias was ${bias}, so this printed a bearish ${title}.`,
+        why: `Close ${px(close)} broke the swing low at ${px(lastLow.price)}. Prior bias was ${bias}, so this printed a bearish ${title}.`,
         active: lastClosed - i <= 30,
       };
       events.push(event);
@@ -194,7 +201,7 @@ function detectStructure(candles: Candle[], swings: SwingPoint[]): {
       swing.kind === "high"
         ? "A swing high is a local peak with lower highs on both sides."
         : "A swing low is a local trough with higher lows on both sides.",
-    why: `Confirmed with ${SWING_LOOKBACK} candles on each side at ${swing.price.toFixed(4)}.`,
+    why: `Confirmed with ${SWING_LOOKBACK} candles on each side at ${px(swing.price)}.`,
   }));
 
   return {
@@ -271,7 +278,7 @@ function detectOrderBlocks(candles: Candle[], events: StructureEvent[]): Detecte
         event.bias === "bullish"
           ? "A bullish order block is the last down-close candle before an impulsive bullish structure break."
           : "A bearish order block is the last up-close candle before an impulsive bearish structure break.",
-      why: `The ${event.title} at ${event.endTime ? new Date(event.endTime * 1000).toISOString() : ""} followed this candle. Zone ${ob.low.toFixed(4)}–${ob.high.toFixed(4)}${mitigatedAt === null ? " is still unmitigated." : " was later revisited."}`,
+      why: `The ${event.title} at ${event.endTime ? new Date(event.endTime * 1000).toISOString() : ""} followed this candle. Zone ${px(ob.low)}–${px(ob.high)}${mitigatedAt === null ? " is still unmitigated." : " was later revisited."}`,
       active: mitigatedAt === null,
     });
   }
@@ -301,7 +308,7 @@ function detectLiquidity(candles: Candle[], swings: SwingPoint[]): DetectedItem[
           priceHigh: c.high,
           priceLow: swing.price,
           what: "A buy-side liquidity sweep wicks above a prior swing high and then closes back below that high.",
-          why: `Wick reached ${c.high.toFixed(4)}, above swing high ${swing.price.toFixed(4)}, and the candle closed back at ${c.close.toFixed(4)}.`,
+          why: `Wick reached ${px(c.high)}, above swing high ${px(swing.price)}, and the candle closed back at ${px(c.close)}.`,
           active: lastClosed - i <= 20,
         });
         break;
@@ -319,7 +326,7 @@ function detectLiquidity(candles: Candle[], swings: SwingPoint[]): DetectedItem[
           priceHigh: swing.price,
           priceLow: c.low,
           what: "A sell-side liquidity sweep wicks below a prior swing low and then closes back above that low.",
-          why: `Wick reached ${c.low.toFixed(4)}, below swing low ${swing.price.toFixed(4)}, and the candle closed back at ${c.close.toFixed(4)}.`,
+          why: `Wick reached ${px(c.low)}, below swing low ${px(swing.price)}, and the candle closed back at ${px(c.close)}.`,
           active: lastClosed - i <= 20,
         });
         break;
@@ -356,7 +363,7 @@ function detectSupportResistance(swings: SwingPoint[], candles: Candle[]): Detec
       const lows = cluster.kinds.filter((kind) => kind === "low").length;
       const title = highs > 0 && lows > 0 ? "Support / Resistance" : highs > 0 ? "Resistance" : "Support";
       return {
-        id: `sr-${cluster.times[0]}-${price.toFixed(4)}`,
+        id: `sr-${cluster.times[0]}-${px(price)}`,
         kind: "sr" as const,
         layer: "sr" as const,
         title,
@@ -365,7 +372,7 @@ function detectSupportResistance(swings: SwingPoint[], candles: Candle[]): Detec
         endTime: candles[candles.length - 1].time,
         price,
         what: "Support and resistance are prices where swing highs or lows clustered more than once.",
-        why: `${cluster.prices.length} swing touches clustered within ${tolerance.toFixed(4)} of ${price.toFixed(4)}.`,
+        why: `${cluster.prices.length} swing touches clustered within ${px(tolerance)} of ${px(price)}.`,
         active: true,
       };
     })
@@ -485,8 +492,8 @@ function buildEntry(
     reasons,
     invalidation:
       side === "bullish"
-        ? `This idea is wrong if price closes below the stop loss at ${stopLoss.toFixed(4)}.`
-        : `This idea is wrong if price closes above the stop loss at ${stopLoss.toFixed(4)}.`,
+        ? `This idea is wrong if price closes below the stop loss at ${px(stopLoss)}.`
+        : `This idea is wrong if price closes above the stop loss at ${px(stopLoss)}.`,
     strength: entryStrength(reasons, side, bias),
     entry,
     stopLoss,
@@ -548,7 +555,7 @@ function detectEntries(
           ? "Price broke above the last swing high, so the recent downtrend may be turning up."
           : "Price broke above the last swing high, so the uptrend is still in place."
         : "The recent swing structure is already pointing up.",
-      `Price came back to ${plainZoneName(zone.title)} near ${zone.price.toFixed(4)}.`,
+      `Price came back to ${plainZoneName(zone.title)} near ${px(zone.price)}.`,
     ];
     if (sweep) reasons.push("Price first dipped below a recent low and then closed back above it.");
     if (confirming) reasons.push(`${confirming.title} confirmed the bounce.`);
@@ -583,7 +590,7 @@ function detectEntries(
           ? "Price broke below the last swing low, so the recent uptrend may be turning down."
           : "Price broke below the last swing low, so the downtrend is still in place."
         : "The recent swing structure is already pointing down.",
-      `Price came back to ${plainZoneName(zone.title)} near ${zone.price.toFixed(4)}.`,
+      `Price came back to ${plainZoneName(zone.title)} near ${px(zone.price)}.`,
     ];
     if (sweep) reasons.push("Price first poked above a recent high and then closed back below it.");
     if (confirming) reasons.push(`${confirming.title} confirmed the drop.`);
@@ -613,7 +620,7 @@ function detectEntries(
       last.close,
       stop,
       [
-        `Price dipped below a recent low near ${sellSweep.price.toFixed(4)} and then closed back above it.`,
+        `Price dipped below a recent low near ${px(sellSweep.price)} and then closed back above it.`,
         `${bullConfirm.title} then confirmed the bounce.`,
       ],
       "A possible buy can also appear after price sweeps lows and a bullish candle closes back inside the range.",
@@ -630,7 +637,7 @@ function detectEntries(
       last.close,
       stop,
       [
-        `Price poked above a recent high near ${buySweep.price.toFixed(4)} and then closed back below it.`,
+        `Price poked above a recent high near ${px(buySweep.price)} and then closed back below it.`,
         `${bearConfirm.title} then confirmed the drop.`,
       ],
       "A possible sell can also appear after price sweeps highs and a bearish candle closes back inside the range.",

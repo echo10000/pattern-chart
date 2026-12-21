@@ -1,6 +1,6 @@
 # Live Pattern Chart
 
-Real-time crypto chart with rule-based pattern, market-structure, and confluence labels.
+Live chart with rule-based pattern, market-structure, and confluence labels.
 
 This is an educational chart-review tool. Labels and “Possible Entry” zones are deterministic rules on public OHLCV candles. They are not financial advice and do not guarantee results.
 
@@ -15,7 +15,7 @@ Open the Vite URL shown in the terminal.
 
 ## Static hosting
 
-The production build is a standalone static site. The browser loads historical candles from CORS-enabled public exchange APIs and streams live candles over public WebSockets. No API keys or backend are required.
+The production build is a standalone static site. The browser loads historical candles from CORS-enabled public APIs and refreshes live candles from those same public feeds. No API keys or backend are required.
 
 ```bash
 npm run build
@@ -25,10 +25,40 @@ The site is written to `dist/`. Asset URLs are relative (`base: './'`), so the s
 
 Pushes to `main` deploy `dist/` with `.github/workflows/deploy.yml`. GitHub Pages is published from that workflow at `https://echo10000.github.io/pattern-chart/`.
 
-## Market data
+## Install on Android
 
-1. Historical candles: Binance Vision, then Binance, Bybit, OKX, Gate, and Kraken public REST endpoints.
-2. Live candles: `wss://data-stream.binance.vision`, then other public WebSockets.
-3. If every WebSocket fails, the chart polls public REST endpoints.
+1. Open `https://echo10000.github.io/pattern-chart/` in Chrome.
+2. Open the Chrome menu and choose **Install app** or **Add to Home screen**.
+3. Open Pattern Chart from the home screen. It launches full screen.
 
-Default symbols: `BTCUSDT`, `ETHUSDT`, `SOLUSDT`, `PAXGUSDT`. Timeframes: 1m, 5m, 15m, 1h, 4h.
+The service worker caches the app shell only. Candle requests go to the network and are not stored, so the chart does not reopen on stale prices.
+
+## Markets
+
+Crypto pairs load from public exchange APIs: Binance Vision, Binance, Bybit, OKX, Gate, and Kraken. Live crypto candles stream over public WebSockets, with REST polling if every socket fails.
+
+Spot gold, silver, forex, and indices load from a public CORS feed (`biquote.io`) with no API key. If that feed fails, symbols that OKX publishes as USD indexes fall back to OKX index candles. `XAUUSD` is spot gold. `PAXGUSDT` stays available as the gold-backed crypto pair.
+
+Default timeframe: 5m. Timeframes: 1m, 5m, 15m, 1h, 4h.
+
+## Entry grades
+
+Each Possible buy or Possible sell keeps the detector’s strength score. That score is the number of reasons, plus 3 if the side matches structure bias, plus 2 for a trend or break reason, plus 2 for a liquidity sweep, plus 1 for a confirming candle. Setups the detector emits usually score from 4 to 12.
+
+The 1–10 grade rescales that score:
+
+`grade = round(1 + (clamp(strength, 4, 12) - 4) * 9 / 8)`
+
+| Strength | Grade |
+| --- | --- |
+| 4 | 1 |
+| 5 | 2 |
+| 6 | 3 |
+| 7 | 4 |
+| 8 | 6 |
+| 9 | 7 |
+| 10 | 8 |
+| 11 | 9 |
+| 12 | 10 |
+
+The grade counts how many conditions lined up. It is not a win probability. Weak setups stay visible.

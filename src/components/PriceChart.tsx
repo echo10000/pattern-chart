@@ -20,6 +20,7 @@ type Props = {
   latestEntry: DetectedItem | null;
   showEntries: boolean;
   fitKey: string;
+  priceDigits: number;
   onSelect: (id: string | null) => void;
 };
 
@@ -30,6 +31,7 @@ export function PriceChart({
   latestEntry,
   showEntries,
   fitKey,
+  priceDigits,
   onSelect,
 }: Props) {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -43,32 +45,40 @@ export function PriceChart({
     const host = hostRef.current;
     if (!host) return;
 
+    const narrow = host.clientWidth < 720;
     const chart = createChart(host, {
       layout: {
         background: { type: ColorType.Solid, color: "#0b1016" },
-        textColor: "#9aabbd",
+        textColor: "#d5e2f0",
+        fontSize: narrow ? 12 : 13,
         fontFamily: "ui-sans-serif, system-ui, sans-serif",
       },
       grid: {
-        vertLines: { color: "rgba(255,255,255,0.04)" },
-        horzLines: { color: "rgba(255,255,255,0.04)" },
+        vertLines: { color: "rgba(255,255,255,0.06)" },
+        horzLines: { color: "rgba(255,255,255,0.06)" },
       },
       crosshair: { mode: CrosshairMode.Normal },
-      rightPriceScale: { borderColor: "rgba(255,255,255,0.08)" },
+      rightPriceScale: {
+        borderColor: "rgba(255,255,255,0.14)",
+        minimumWidth: narrow ? 68 : 78,
+        scaleMargins: { top: 0.14, bottom: 0.1 },
+      },
       timeScale: {
-        borderColor: "rgba(255,255,255,0.08)",
+        borderColor: "rgba(255,255,255,0.14)",
         timeVisible: true,
         secondsVisible: false,
-        rightOffset: 24,
+        rightOffset: narrow ? 8 : 16,
       },
       autoSize: true,
     });
     const series = chart.addSeries(CandlestickSeries, {
       upColor: "#3dd68c",
       downColor: "#f07178",
-      borderVisible: false,
-      wickUpColor: "#3dd68c",
-      wickDownColor: "#f07178",
+      borderVisible: true,
+      borderUpColor: "#3dd68c",
+      borderDownColor: "#f07178",
+      wickUpColor: "#7dffb4",
+      wickDownColor: "#ff9aa0",
     });
     const primitive = new PatternOverlayPrimitive();
     series.attachPrimitive(primitive);
@@ -106,7 +116,7 @@ export function PriceChart({
       })),
     );
     if (!fittedRef.current) {
-      showLatestBars(chart, candles.length);
+      showLatestBars(chart, candles.length, hostRef.current?.clientWidth ?? 800);
       series.priceScale().applyOptions({ autoScale: true });
       fittedRef.current = true;
     }
@@ -117,10 +127,23 @@ export function PriceChart({
     const chart = chartRef.current;
     const series = seriesRef.current;
     if (!chart || !series || candles.length === 0) return;
-    showLatestBars(chart, candles.length);
+    showLatestBars(chart, candles.length, hostRef.current?.clientWidth ?? 800);
     series.priceScale().applyOptions({ autoScale: true });
     fittedRef.current = true;
   }, [fitKey, candles.length]);
+
+  useEffect(() => {
+    const series = seriesRef.current;
+    if (!series) return;
+    const precision = Math.max(0, Math.min(8, priceDigits));
+    series.applyOptions({
+      priceFormat: {
+        type: "price",
+        precision,
+        minMove: Number((10 ** -precision).toFixed(precision)),
+      },
+    });
+  }, [priceDigits]);
 
   useEffect(() => {
     primitiveRef.current?.setModel(overlay);
@@ -173,11 +196,13 @@ export function PriceChart({
   return <div ref={hostRef} className="chart-host" />;
 }
 
-function showLatestBars(chart: IChartApi, count: number): void {
-  const visible = Math.min(count, 160);
-  chart.timeScale().applyOptions({ rightOffset: 28 });
+function showLatestBars(chart: IChartApi, count: number, width: number): void {
+  const narrow = width < 720;
+  const visible = Math.min(count, narrow ? 56 : 120);
+  const rightOffset = narrow ? 8 : 14;
+  chart.timeScale().applyOptions({ rightOffset });
   chart.timeScale().setVisibleLogicalRange({
     from: Math.max(0, count - visible),
-    to: count + 28,
+    to: count + rightOffset,
   });
 }
