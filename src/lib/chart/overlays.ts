@@ -3,12 +3,12 @@ import type { DetectedItem, LayerId, OverlayModel } from "../types";
 import { chartLabel } from "./labels";
 
 const COLORS = {
-  bull: "#3dd68c",
-  bear: "#f07178",
-  gold: "#e6c07b",
-  blue: "#6cb6ff",
-  violet: "#c3a6ff",
-  mute: "#8b9bb0",
+  bull: "#089981",
+  bear: "#f23645",
+  gold: "#f0b90b",
+  blue: "#2962ff",
+  violet: "#9c6bff",
+  mute: "#787b86",
 };
 
 export function buildOverlayModel(
@@ -32,7 +32,7 @@ export function buildOverlayModel(
         t2: item.endTime ?? lastTime,
         p1: item.priceHigh ?? item.price,
         p2: item.priceLow ?? item.price,
-        fill: bull ? "rgba(61, 214, 140, 0.14)" : "rgba(240, 113, 120, 0.14)",
+        fill: bull ? "rgba(8, 153, 129, 0.16)" : "rgba(242, 54, 69, 0.16)",
         stroke: selected ? "#f4f7fb" : bull ? COLORS.bull : COLORS.bear,
         label: chartLabel(item),
         selected,

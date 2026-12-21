@@ -112,13 +112,13 @@ export class PatternOverlayPrimitive implements ISeriesPrimitive<Time> {
     };
 
     const compact = width < 720;
-    const fontPx = compact ? 12 : 13;
-    const labelH = compact ? 18 : 20;
+    const fontPx = compact ? 11 : 11;
+    const labelH = compact ? 16 : 16;
     const drawLabel: LabelFn = (id, text, x, y, color, selected) => {
       ctx.font = selected
-        ? `700 ${fontPx}px ui-sans-serif, system-ui, sans-serif`
-        : `650 ${fontPx}px ui-sans-serif, system-ui, sans-serif`;
-      const padX = 6;
+        ? `600 ${fontPx}px ui-sans-serif, system-ui, sans-serif`
+        : `500 ${fontPx}px ui-sans-serif, system-ui, sans-serif`;
+      const padX = 4;
       const w = ctx.measureText(text).width + padX * 2;
       const h = labelH;
       const left = Math.min(Math.max(4, x), Math.max(4, width - w - 6));
@@ -133,9 +133,9 @@ export class PatternOverlayPrimitive implements ISeriesPrimitive<Time> {
       if (!selected && placed.some((box) => overlaps(box, { x: left, y: top, w, h }))) {
         return;
       }
-      ctx.fillStyle = selected ? "rgba(8, 14, 22, 0.96)" : "rgba(6, 10, 16, 0.92)";
-      ctx.strokeStyle = selected ? color : "rgba(255,255,255,0.22)";
-      ctx.lineWidth = selected ? 1.5 : 1;
+      ctx.fillStyle = selected ? "rgba(19, 23, 34, 0.96)" : "rgba(19, 23, 34, 0.82)";
+      ctx.strokeStyle = selected ? color : "rgba(42, 46, 57, 0.9)";
+      ctx.lineWidth = 1;
       roundRect(ctx, left, top, w, h, 4);
       ctx.fill();
       ctx.stroke();
@@ -222,19 +222,19 @@ export class PatternOverlayPrimitive implements ISeriesPrimitive<Time> {
     const riskHeight = Math.max(2, Math.abs(yStop - yEntry));
     const boxTop = Math.min(profitTop, riskTop);
 
-    ctx.fillStyle = "rgba(61, 214, 140, 0.2)";
+    ctx.fillStyle = "rgba(8, 153, 129, 0.18)";
     ctx.fillRect(left, profitTop, boxWidth, profitHeight);
-    ctx.fillStyle = "rgba(240, 113, 120, 0.2)";
+    ctx.fillStyle = "rgba(242, 54, 69, 0.18)";
     ctx.fillRect(left, riskTop, boxWidth, riskHeight);
 
-    ctx.strokeStyle = "rgba(61, 214, 140, 0.75)";
+    ctx.strokeStyle = "rgba(8, 153, 129, 0.85)";
     ctx.lineWidth = 1;
     ctx.strokeRect(left, profitTop, boxWidth, profitHeight);
-    ctx.strokeStyle = "rgba(240, 113, 120, 0.75)";
+    ctx.strokeStyle = "rgba(242, 54, 69, 0.85)";
     ctx.strokeRect(left, riskTop, boxWidth, riskHeight);
 
-    ctx.strokeStyle = "#d7ecff";
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = "#d1d4dc";
+    ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(left, yEntry);
     ctx.lineTo(right, yEntry);
@@ -248,17 +248,16 @@ export class PatternOverlayPrimitive implements ISeriesPrimitive<Time> {
       h: profitHeight + riskHeight,
     });
 
-    const compact = width < 720;
-    const fontPx = compact ? 12 : 13;
-    const row = compact ? 18 : 20;
+    const fontPx = 11;
+    const row = 16;
     const labels: Array<{ text: string; color: string }> = [
-      { text: position.gradeLabel, color: position.bias === "bullish" ? "#7dffb4" : "#ff9aa0" },
-      { text: position.entryLabel, color: "#e7f3ff" },
-      { text: position.stopLabel, color: "#ff9aa0" },
-      { text: position.targetLabel, color: "#7dffb4" },
-      { text: position.rrLabel, color: "#d7ecff" },
+      { text: position.gradeLabel, color: position.bias === "bullish" ? "#089981" : "#f23645" },
+      { text: position.entryLabel, color: "#d1d4dc" },
+      { text: position.stopLabel, color: "#f23645" },
+      { text: position.targetLabel, color: "#089981" },
+      { text: position.rrLabel, color: "#d1d4dc" },
     ];
-    ctx.font = `700 ${fontPx}px ui-sans-serif, system-ui, sans-serif`;
+    ctx.font = `600 ${fontPx}px ui-sans-serif, system-ui, sans-serif`;
     const stackWidth = Math.max(...labels.map((label) => ctx.measureText(label.text).width)) + 12;
     // Keep the stack on the left of the position box so it does not run into the price axis.
     const stackLeft = Math.min(Math.max(4, left + 6), Math.max(4, width - stackWidth - 6));
@@ -268,7 +267,7 @@ export class PatternOverlayPrimitive implements ISeriesPrimitive<Time> {
     labels.forEach((label, index) => {
       const top = stackTop + index * row;
       const w = ctx.measureText(label.text).width + 12;
-      ctx.fillStyle = "rgba(6, 10, 16, 0.94)";
+      ctx.fillStyle = "rgba(19, 23, 34, 0.94)";
       ctx.strokeStyle = label.color;
       ctx.lineWidth = 1;
       roundRect(ctx, stackLeft, top, w, row - 2, 4);
@@ -294,7 +293,7 @@ export class PatternOverlayPrimitive implements ISeriesPrimitive<Time> {
     const x1 = xOf(line.t1) ?? 0;
     const x2 = xOf(line.t2) ?? width;
     ctx.strokeStyle = line.color;
-    ctx.lineWidth = line.selected ? 2 : 1;
+    ctx.lineWidth = line.selected ? 1.5 : 1;
     ctx.setLineDash(line.dashed ? [5, 4] : []);
     ctx.beginPath();
     ctx.moveTo(Math.min(x1, x2), y);
